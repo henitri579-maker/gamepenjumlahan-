@@ -1,0 +1,475 @@
+import React, { useState, useEffect, useRef } from 'react';
+
+// --- DAFTAR MODE PERMAINAN ---
+const MODES = [
+  { id: 'tambah', label: 'Tambah', icon: '➕' },
+  { id: 'kurang', label: 'Kurang', icon: '➖' },
+  { id: 'kali', label: 'Kali', icon: '✖' },
+  { id: 'bagi', label: 'Bagi', icon: '➗' },
+  { id: 'pangkat2', label: 'Pangkat 2', icon: 'x²' },
+  { id: 'pangkat3', label: 'Pangkat 3', icon: 'x³' },
+  { id: 'akar', label: 'Akar', icon: '√' },
+  { id: 'akar3', label: 'Akar Pangkat 3', icon: '∛' },
+  { id: 'persen', label: 'Persen', icon: '%' },
+  { id: 'fpb', label: 'FPB', icon: 'F' },
+  { id: 'kpk', label: 'KPK', icon: 'K' },
+  { id: 'waktu', label: 'Waktu', icon: '⏱' },
+  { id: 'jarak', label: 'Jarak', icon: '📏' },
+  { id: 'berat', label: 'Berat', icon: '⚖' },
+  { id: 'lusin', label: 'Lusin', icon: '📦' },
+  { id: 'kodi', label: 'Kodi', icon: '👕' },
+  { id: 'tambah_kurang', label: 'Tambah & Kurang', icon: '±' },
+  { id: 'kali_bagi', label: 'Kali & Bagi', icon: '×÷' },
+  { id: 'luas_persegi', label: 'Luas Persegi', icon: '⬛' },
+  { id: 'campuran', label: 'Campuran', icon: '🎲' },
+];
+
+// --- FUNGSI GENERATOR SOAL MATEMATIKA ---
+const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
+const lcm = (a, b) => (a * b) / gcd(a, b);
+const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+const generateQuestion = (modeId) => {
+  let a, b, c, type;
+  // Jika mode campuran, pilih mode acak secara otomatis
+  const actualMode = modeId === 'campuran' 
+    ? MODES[rand(0, 18)].id // Pilih ID acak selain 'campuran'
+    : modeId;
+
+  switch (actualMode) {
+    case 'tambah':
+      a = rand(5, 50); b = rand(5, 50);
+      return { text: `${a} + ${b} = ...`, answer: a + b };
+    case 'kurang':
+      a = rand(20, 100); b = rand(5, a - 1);
+      return { text: `${a} - ${b} = ...`, answer: a - b };
+    case 'kali':
+      a = rand(2, 12); b = rand(2, 12);
+      return { text: `${a} × ${b} = ...`, answer: a * b };
+    case 'bagi':
+      a = rand(2, 12); b = rand(2, 12); c = a * b;
+      return { text: `${c} ÷ ${a} = ...`, answer: b };
+    case 'pangkat2':
+      a = rand(2, 20);
+      return { text: `${a}² = ...`, answer: a * a };
+    case 'pangkat3':
+      a = rand(2, 10);
+      return { text: `${a}³ = ...`, answer: a * a * a };
+    case 'akar':
+      a = rand(2, 20); c = a * a;
+      return { text: `√${c} = ...`, answer: a };
+    case 'akar3':
+      a = rand(2, 10); c = a * a * a;
+      return { text: `∛${c} = ...`, answer: a };
+    case 'persen':
+      const percents = [10, 20, 25, 50, 75];
+      a = percents[rand(0, percents.length - 1)];
+      b = rand(1, 20) * 10; // 10, 20... 200
+      return { text: `${a}% dari ${b}`, answer: (a * b) / 100 };
+    case 'fpb':
+      a = rand(6, 36); b = rand(6, 36);
+      return { text: `FPB ${a} & ${b}`, answer: gcd(a, b) };
+    case 'kpk':
+      a = rand(2, 12); b = rand(2, 12);
+      return { text: `KPK ${a} & ${b}`, answer: lcm(a, b) };
+    case 'waktu':
+      a = rand(1, 5);
+      return { text: `${a} Jam = ... Menit`, answer: a * 60 };
+    case 'jarak':
+      type = rand(0, 1);
+      if (type === 0) { a = rand(1, 15); return { text: `${a} km = ... m`, answer: a * 1000 }; }
+      else { a = rand(1, 15); return { text: `${a} m = ... cm`, answer: a * 100 }; }
+    case 'berat':
+      a = rand(1, 15); return { text: `${a} kg = ... gram`, answer: a * 1000 };
+    case 'lusin':
+      a = rand(1, 10); return { text: `${a} Lusin = ... buah`, answer: a * 12 };
+    case 'kodi':
+      a = rand(1, 10); return { text: `${a} Kodi = ... buah`, answer: a * 20 };
+    case 'tambah_kurang':
+      return generateQuestion(rand(0, 1) === 0 ? 'tambah' : 'kurang');
+    case 'kali_bagi':
+      return generateQuestion(rand(0, 1) === 0 ? 'kali' : 'bagi');
+    case 'luas_persegi':
+      a = rand(5, 25); return { text: `Luas Persegi sisi ${a}`, answer: a * a };
+    default:
+      return { text: `1 + 1 = ...`, answer: 2 };
+  }
+};
+
+// --- FUNGSI AUDIO (Web Audio API) ---
+// Membuat synthesizer sederhana agar game lebih interaktif
+const audioCtxRef = React.createRef();
+
+const initAudio = () => {
+  if (!audioCtxRef.current) {
+    audioCtxRef.current = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtxRef.current.state === 'suspended') {
+    audioCtxRef.current.resume();
+  }
+};
+
+const playTone = (freq, type, duration, vol = 0.1) => {
+  if (!audioCtxRef.current) return;
+  const ctx = audioCtxRef.current;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, ctx.currentTime);
+  gain.gain.setValueAtTime(vol, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start();
+  osc.stop(ctx.currentTime + duration);
+};
+
+const sounds = {
+  beep: () => playTone(440, 'sine', 0.2),
+  start: () => playTone(880, 'sine', 0.5),
+  correct: () => {
+    playTone(600, 'triangle', 0.1, 0.1);
+    setTimeout(() => playTone(800, 'triangle', 0.2, 0.15), 100);
+  },
+  wrong: () => playTone(200, 'sawtooth', 0.3, 0.1),
+  win: () => {
+    [523.25, 659.25, 783.99, 1046.50].forEach((f, i) => {
+      setTimeout(() => playTone(f, 'square', 0.2, 0.1), i * 150);
+    });
+  }
+};
+
+export default function App() {
+  const [gameState, setGameState] = useState('menu'); // menu, countdown, playing, gameover
+  const [selectedMode, setSelectedMode] = useState(null);
+  
+  // State Permainan
+  const [countdown, setCountdown] = useState(3);
+  const [score1, setScore1] = useState(0);
+  const [score2, setScore2] = useState(0);
+  
+  const [q1, setQ1] = useState({ text: '', answer: 0 });
+  const [q2, setQ2] = useState({ text: '', answer: 0 });
+  
+  const [input1, setInput1] = useState('');
+  const [input2, setInput2] = useState('');
+  const [flash1, setFlash1] = useState(null); // 'green' | 'red' | null
+  const [flash2, setFlash2] = useState(null);
+
+  const [winner, setWinner] = useState(null);
+
+  // Efek Hitungan Mundur
+  useEffect(() => {
+    if (gameState === 'countdown') {
+      if (countdown > 0) {
+        sounds.beep();
+        const timer = setTimeout(() => setCountdown(countdown - 1), 1000);
+        return () => clearTimeout(timer);
+      } else if (countdown === 0) {
+        sounds.start();
+        setGameState('playing');
+      }
+    }
+  }, [countdown, gameState]);
+
+  // Mulai Permainan
+  const handleStartGame = (mode) => {
+    initAudio();
+    setSelectedMode(mode);
+    setScore1(0);
+    setScore2(0);
+    setInput1('');
+    setInput2('');
+    setQ1(generateQuestion(mode.id));
+    setQ2(generateQuestion(mode.id));
+    setCountdown(3);
+    setGameState('countdown');
+  };
+
+  // Menangani Input Tombol Kalkulator
+  const handleInput = (player, val) => {
+    if (gameState !== 'playing') return;
+
+    if (player === 1) {
+      if (val === 'C') setInput1('');
+      else if (val === 'GO') submitAnswer(1);
+      else if (input1.length < 6) setInput1(input1 + val);
+    } else {
+      if (val === 'C') setInput2('');
+      else if (val === 'GO') submitAnswer(2);
+      else if (input2.length < 6) setInput2(input2 + val);
+    }
+  };
+
+  // Memeriksa Jawaban
+  const submitAnswer = (player) => {
+    if (gameState !== 'playing') return;
+
+    const inputVal = player === 1 ? parseInt(input1) : parseInt(input2);
+    const correctAnswer = player === 1 ? q1.answer : q2.answer;
+
+    if (inputVal === correctAnswer) {
+      // Benar
+      sounds.correct();
+      if (player === 1) {
+        setScore1(s => {
+          const newScore = s + 1;
+          if (newScore >= 5) triggerWin('Pemain Kiri (Merah)');
+          return newScore;
+        });
+        setQ1(generateQuestion(selectedMode.id));
+        setInput1('');
+        triggerFlash(1, 'green');
+      } else {
+        setScore2(s => {
+          const newScore = s + 1;
+          if (newScore >= 5) triggerWin('Pemain Kanan (Biru)');
+          return newScore;
+        });
+        setQ2(generateQuestion(selectedMode.id));
+        setInput2('');
+        triggerFlash(2, 'green');
+      }
+    } else {
+      // Salah
+      sounds.wrong();
+      if (player === 1) {
+        setInput1('');
+        triggerFlash(1, 'red');
+      } else {
+        setInput2('');
+        triggerFlash(2, 'red');
+      }
+    }
+  };
+
+  const triggerFlash = (player, color) => {
+    if (player === 1) {
+      setFlash1(color);
+      setTimeout(() => setFlash1(null), 300);
+    } else {
+      setFlash2(color);
+      setTimeout(() => setFlash2(null), 300);
+    }
+  };
+
+  const triggerWin = (winnerText) => {
+    sounds.win();
+    setGameState('gameover');
+    setWinner(winnerText);
+  };
+
+  // Menghitung posisi tali tarik tambang (Dari -50% hingga +50%)
+  // Score maksimum = 5. Jika P1 menang 5-0, posisi = -50%. P2 menang 0-5, posisi = +50%.
+  const ropePos = (score2 - score1) * 10; 
+
+  // --- TAMPILAN HALAMAN UTAMA ---
+  if (gameState === 'menu') {
+    return (
+      <div className="min-h-screen bg-blue-50 font-sans p-6 text-gray-800 flex flex-col items-center">
+        <h1 className="text-4xl md:text-6xl font-black text-blue-700 drop-shadow-md text-center mt-8 mb-2">
+          Tarik Tambang Matematika
+        </h1>
+        <h2 className="text-xl md:text-2xl font-semibold text-blue-500 mb-8 text-center">
+          Pilih Mode Permainan
+        </h2>
+        
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 w-full max-w-6xl">
+          {MODES.map((mode) => (
+            <button
+              key={mode.id}
+              onClick={() => handleStartGame(mode)}
+              className="bg-white border-b-4 border-blue-200 hover:border-blue-300 hover:-translate-y-1 active:border-b-0 active:translate-y-1 rounded-2xl p-4 flex flex-col items-center justify-center shadow-sm transition-all duration-150 h-32 group"
+            >
+              <div className="text-4xl mb-2 text-blue-600 group-hover:scale-110 transition-transform duration-200">
+                {mode.icon}
+              </div>
+              <div className="text-sm md:text-base font-bold text-center leading-tight">
+                {mode.label}
+              </div>
+            </button>
+          ))}
+        </div>
+        
+        <div className="mt-auto pt-12 pb-4 text-gray-400 font-medium">
+          Creator: Guru Kreatif & AI
+        </div>
+      </div>
+    );
+  }
+
+  // --- TAMPILAN PERMAINAN & HITUNGAN MUNDUR & GAMEOVER ---
+  return (
+    <div className="min-h-screen bg-blue-50 font-sans p-4 md:p-8 flex flex-col relative overflow-hidden select-none">
+      
+      {/* Header Dalam Game */}
+      <div className="flex justify-between items-center mb-6">
+        <button 
+          onClick={() => setGameState('menu')}
+          className="bg-white text-blue-600 px-4 py-2 font-bold rounded-xl shadow border-b-4 border-blue-200 active:border-b-0 active:translate-y-1 transition-all"
+        >
+          &larr; Kembali
+        </button>
+        <div className="text-center flex-1">
+          <h1 className="text-2xl md:text-4xl font-black text-blue-700 drop-shadow-sm">
+            Tarik Tambang
+          </h1>
+          <h2 className="text-md md:text-lg font-bold text-yellow-600 uppercase tracking-widest mt-1">
+            Mode: {selectedMode?.label}
+          </h2>
+        </div>
+        <div className="w-[100px]"></div> {/* Spacer */}
+      </div>
+
+      {/* Area Tarik Tambang Visual */}
+      <div className="flex flex-col items-center justify-center mb-8 relative">
+        <div className="w-full max-w-4xl relative flex items-center justify-between px-8 md:px-16 mt-4">
+          
+          {/* Karakter Kiri (Pemain 1) */}
+          <div className={`z-10 flex flex-col items-center transition-transform duration-300 ${score1 > score2 ? 'scale-110' : ''}`}>
+            <div className="w-20 h-20 md:w-28 md:h-28 bg-red-400 rounded-full border-4 border-white shadow-lg flex items-center justify-center text-4xl md:text-6xl">
+              👦
+            </div>
+            <div className="mt-2 font-bold text-red-600 bg-red-100 px-3 py-1 rounded-full text-sm md:text-base">
+              SKOR: {score1}/5
+            </div>
+          </div>
+
+          {/* Garis Tali dan Kotak Penanda */}
+          <div className="absolute left-1/2 right-0 -translate-x-1/2 w-[60%] md:w-[70%] h-4 bg-[#8B4513] rounded-full z-0 flex items-center">
+            {/* Tali Texture Detail */}
+            <div className="w-full h-1 bg-black/20 absolute top-1 rounded-full"></div>
+            
+            {/* Indikator Kuning Tengah */}
+            <div 
+              className="absolute w-8 h-12 md:w-10 md:h-14 bg-yellow-400 border-4 border-yellow-600 rounded-lg top-1/2 -translate-y-1/2 transition-all duration-500 shadow-lg z-20 flex items-center justify-center"
+              style={{ left: `calc(50% + ${ropePos}% - 1.25rem)` }} // penyesuaian posisi tengah indikator
+            >
+              <div className="w-2 h-6 bg-yellow-600 rounded-full opacity-50"></div>
+            </div>
+          </div>
+
+          {/* Karakter Kanan (Pemain 2) */}
+          <div className={`z-10 flex flex-col items-center transition-transform duration-300 ${score2 > score1 ? 'scale-110' : ''}`}>
+             <div className="w-20 h-20 md:w-28 md:h-28 bg-blue-400 rounded-full border-4 border-white shadow-lg flex items-center justify-center text-4xl md:text-6xl">
+              👧
+            </div>
+            <div className="mt-2 font-bold text-blue-600 bg-blue-100 px-3 py-1 rounded-full text-sm md:text-base">
+              SKOR: {score2}/5
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Area Kalkulator Kiri & Kanan */}
+      <div className="flex flex-row justify-center gap-4 md:gap-12 flex-1 w-full max-w-5xl mx-auto">
+        
+        {/* Kalkulator Pemain 1 (Kiri) */}
+        <div className={`flex-1 bg-red-50 rounded-3xl p-3 md:p-6 shadow-xl border-t-8 border-red-400 relative transition-colors duration-300 ${flash1 === 'green' ? 'bg-green-100' : flash1 === 'red' ? 'bg-red-200' : ''}`}>
+          
+          <div className="bg-white rounded-xl p-3 md:p-4 shadow-inner mb-4 text-center min-h-[100px] flex flex-col justify-center">
+            <div className="text-lg md:text-2xl font-bold text-gray-700 mb-2">
+              {q1.text}
+            </div>
+            <div className="text-2xl md:text-4xl font-black text-red-600 bg-gray-100 py-2 rounded-lg h-12 md:h-16 flex items-center justify-center tracking-wider">
+              {input1 || '_'}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 md:gap-3">
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
+              <button key={`p1-${num}`} onClick={() => handleInput(1, num.toString())} className="calc-btn text-red-600 bg-white border-b-4 border-gray-200 hover:bg-gray-50 active:border-b-0 active:translate-y-1 rounded-xl text-xl md:text-3xl font-black py-2 md:py-4 transition-all">
+                {num}
+              </button>
+            ))}
+            <button onClick={() => handleInput(1, 'C')} className="calc-btn text-white bg-gray-400 border-b-4 border-gray-500 hover:bg-gray-500 active:border-b-0 active:translate-y-1 rounded-xl text-xl md:text-3xl font-black py-2 md:py-4 transition-all">
+              C
+            </button>
+            <button onClick={() => handleInput(1, '0')} className="calc-btn text-red-600 bg-white border-b-4 border-gray-200 hover:bg-gray-50 active:border-b-0 active:translate-y-1 rounded-xl text-xl md:text-3xl font-black py-2 md:py-4 transition-all">
+              0
+            </button>
+            <button onClick={() => handleInput(1, 'GO')} className="calc-btn text-white bg-red-500 border-b-4 border-red-700 hover:bg-red-600 active:border-b-0 active:translate-y-1 rounded-xl text-xl md:text-3xl font-black py-2 md:py-4 transition-all flex items-center justify-center">
+              GO
+            </button>
+          </div>
+        </div>
+
+        {/* Kalkulator Pemain 2 (Kanan) */}
+        <div className={`flex-1 bg-blue-50 rounded-3xl p-3 md:p-6 shadow-xl border-t-8 border-blue-400 relative transition-colors duration-300 ${flash2 === 'green' ? 'bg-green-100' : flash2 === 'red' ? 'bg-red-200' : ''}`}>
+          
+          <div className="bg-white rounded-xl p-3 md:p-4 shadow-inner mb-4 text-center min-h-[100px] flex flex-col justify-center">
+            <div className="text-lg md:text-2xl font-bold text-gray-700 mb-2">
+              {q2.text}
+            </div>
+            <div className="text-2xl md:text-4xl font-black text-blue-600 bg-gray-100 py-2 rounded-lg h-12 md:h-16 flex items-center justify-center tracking-wider">
+              {input2 || '_'}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 md:gap-3">
+             {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
+              <button key={`p2-${num}`} onClick={() => handleInput(2, num.toString())} className="calc-btn text-blue-600 bg-white border-b-4 border-gray-200 hover:bg-gray-50 active:border-b-0 active:translate-y-1 rounded-xl text-xl md:text-3xl font-black py-2 md:py-4 transition-all">
+                {num}
+              </button>
+            ))}
+            <button onClick={() => handleInput(2, 'C')} className="calc-btn text-white bg-gray-400 border-b-4 border-gray-500 hover:bg-gray-500 active:border-b-0 active:translate-y-1 rounded-xl text-xl md:text-3xl font-black py-2 md:py-4 transition-all">
+              C
+            </button>
+            <button onClick={() => handleInput(2, '0')} className="calc-btn text-blue-600 bg-white border-b-4 border-gray-200 hover:bg-gray-50 active:border-b-0 active:translate-y-1 rounded-xl text-xl md:text-3xl font-black py-2 md:py-4 transition-all">
+              0
+            </button>
+            <button onClick={() => handleInput(2, 'GO')} className="calc-btn text-white bg-blue-500 border-b-4 border-blue-700 hover:bg-blue-600 active:border-b-0 active:translate-y-1 rounded-xl text-xl md:text-3xl font-black py-2 md:py-4 transition-all flex items-center justify-center">
+              GO
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+      <div className="text-center mt-6 text-gray-500 font-bold text-lg md:text-xl">
+        Jawab soal secepat mungkin untuk menarik tali!
+      </div>
+      <div className="text-center mt-1 text-gray-400 font-medium text-xs">
+        Creator: Guru Kreatif
+      </div>
+
+      {/* OVERLAYS */}
+      
+      {/* Overlay Hitungan Mundur */}
+      {gameState === 'countdown' && (
+        <div className="absolute inset-0 bg-blue-900/60 backdrop-blur-sm z-50 flex items-center justify-center">
+          <div className="text-8xl md:text-[150px] font-black text-yellow-400 drop-shadow-[0_10px_10px_rgba(0,0,0,0.5)] animate-bounce">
+            {countdown > 0 ? countdown : 'MULAI!'}
+          </div>
+        </div>
+      )}
+
+      {/* Overlay Pemenang (Game Over) */}
+      {gameState === 'gameover' && (
+        <div className="absolute inset-0 bg-blue-900/80 backdrop-blur-md z-50 flex items-center justify-center flex-col p-4 text-center">
+          <div className="text-6xl md:text-8xl mb-6 animate-pulse">🏆</div>
+          <h1 className="text-5xl md:text-7xl font-black text-white mb-4 drop-shadow-lg">
+            SELAMAT!
+          </h1>
+          <h2 className="text-3xl md:text-4xl font-bold text-yellow-400 mb-12 drop-shadow-md">
+            {winner} Menang!
+          </h2>
+          <div className="flex gap-4">
+             <button 
+              onClick={() => handleStartGame(selectedMode)}
+              className="bg-yellow-400 text-yellow-900 px-8 py-4 text-xl font-bold rounded-2xl shadow-xl border-b-4 border-yellow-600 hover:bg-yellow-300 active:border-b-0 active:translate-y-1 transition-all"
+            >
+              Main Lagi
+            </button>
+            <button 
+              onClick={() => setGameState('menu')}
+              className="bg-white text-blue-600 px-8 py-4 text-xl font-bold rounded-2xl shadow-xl border-b-4 border-gray-300 hover:bg-gray-50 active:border-b-0 active:translate-y-1 transition-all"
+            >
+              Menu Utama
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
